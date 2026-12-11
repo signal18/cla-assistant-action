@@ -8,8 +8,11 @@ export default async function getCommitters(): Promise<CommittersDetails[]> {
     try {
         let committers: CommittersDetails[] = []
         let filteredCommitters: CommittersDetails[] = []
+        let cursor: string | null = null
+        let hasNextPage = true
+        while (hasNextPage) {
         let response: any = await octokit.graphql(`
-        query($owner:String! $name:String! $number:Int! $cursor:String!){
+        query($owner:String! $name:String! $number:Int! $cursor:String){
             repository(owner: $owner, name: $name) {
             pullRequest(number: $number) {
                 commits(first: 100, after: $cursor) {
@@ -49,9 +52,10 @@ export default async function getCommitters(): Promise<CommittersDetails[]> {
             owner: context.repo.owner,
             name: context.repo.repo,
             number: context.issue.number,
-            cursor: ''
+            cursor
         })
-        response.repository.pullRequest.commits.edges.forEach(edge => {
+        const commits = response.repository.pullRequest.commits
+        commits.edges.forEach(edge => {
             const committer = extractUserFromCommit(edge.node.commit)
             let user = {
                 name: committer.login || committer.name,
@@ -64,6 +68,9 @@ export default async function getCommitters(): Promise<CommittersDetails[]> {
                 committers.push(user)
             }
         })
+        hasNextPage = commits.pageInfo.hasNextPage
+        cursor = commits.pageInfo.endCursor
+        }
         filteredCommitters = committers.filter((committer) => {
             return committer.id !== 41898282
         })
